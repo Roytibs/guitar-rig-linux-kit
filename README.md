@@ -124,3 +124,7 @@ Ajoute-toi au groupe temps réel (`realtime` ou `audio`), puis lance :
 
 Pour tout désinstaller, supprime ces fichiers (et `~/.wine` si tu ne t'en sers pas
 pour autre chose).
+
+## Licence
+
+MIT, voir [LICENSE](LICENSE). Guitar Rig est un produit de Native Instruments et n'est pas couvert par cette licence.
