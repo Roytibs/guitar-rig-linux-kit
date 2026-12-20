@@ -1,23 +1,29 @@
 #!/usr/bin/env bash
-# Guitar Rig 7 sous Linux (Wine + WineASIO + PipeWire)
-# Lance Guitar Rig et le branche sur la carte son choisie, sans qpwgraph.
+# Guitar Rig 7 on Linux (Wine + WineASIO + PipeWire)
+# Starts Guitar Rig and connects it to the chosen sound card, no qpwgraph needed.
 #
-#   guitar-rig7            lance Guitar Rig + gère les connexions tant qu'il tourne
-#   guitar-rig7 --link     (re)branche un Guitar Rig déjà ouvert
-#   guitar-rig7 --config   choisir / changer la carte son (entrée guitare + sortie)
+#   guitar-rig7            start Guitar Rig + manage connections while it runs
+#   guitar-rig7 --link     (re)connect a Guitar Rig that is already open
+#   guitar-rig7 --config   choose / change the sound card (guitar input + output)
+#
+# Language: follows the system locale (French if it starts with "fr", English
+# otherwise). Force it with GR_LANG=en or GR_LANG=fr.
 
 CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/guitar-rig7"
 CONF="$CONF_DIR/ports.conf"
-GR="Guitar Rig 7"                       # nom du client audio de Guitar Rig
+GR="Guitar Rig 7"                       # Guitar Rig's audio client name
 export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
 export WINEDLLPATH="$HOME/.local/lib/wineasio${WINEDLLPATH:+:$WINEDLLPATH}"
 
+case "${GR_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}" in fr*) GR_LANG=fr ;; *) GR_LANG=en ;; esac
+export GR_LANG
+t()    { [[ $GR_LANG == fr ]] && printf '%s' "$1" || printf '%s' "$2"; }   # t "français" "English"
 say()  { printf '%s\n' "$*"; }
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 
-# ---------------------------------------------------------------- carte son --
-# Liste "nœud|description|nb_ports" des cartes qui ont des entrées (capture)
-# ou des sorties (playback) physiques.
+# ---------------------------------------------------------------- sound card --
+# Lists "node|description|port_count" for cards with physical inputs (capture)
+# or outputs (playback).
 list_nodes() {  # $1 = capture | playback
   local flag prefix
   if [[ $1 == capture ]]; then flag=-o; prefix=alsa_input.
@@ -30,73 +36,93 @@ list_nodes() {  # $1 = capture | playback
       done
 }
 
-ports_of() {  # $1 = nœud, $2 = capture | playback
+ports_of() {  # $1 = node, $2 = capture | playback
   local flag; [[ $2 == capture ]] && flag=-o || flag=-i
   pw-link $flag 2>/dev/null | grep "^$1:$2_" | cut -d: -f2 | sort -V
 }
 
-choose() {  # $1 = capture | playback ; écrit le nœud choisi dans CHOICE
-  local kind=$1 i=1 line nodes=() pick
+choose() {  # $1 = capture | playback ; stores the chosen node in CHOICE
+  local kind=$1 i=1 line nodes=() pick unit
   mapfile -t nodes < <(list_nodes "$kind")
   if (( ${#nodes[@]} == 0 )); then
-    say "Aucune carte son trouvée. Branche-la, vérifie que PipeWire tourne, puis relance :"
+    say "$(t "Aucune carte son trouvée. Branche-la, vérifie que PipeWire tourne, puis relance :" \
+             "No sound card found. Plug it in, make sure PipeWire is running, then run:")"
     say "    guitar-rig7 --config"
     exit 1
   fi
+  if [[ $kind == capture ]]; then unit=$(t "entrée(s)" "input(s)"); else unit=$(t "sortie(s)" "output(s)"); fi
   for line in "${nodes[@]}"; do
     IFS='|' read -r node desc n <<<"$line"
-    printf '  %d) %s   (%s %s)\n      %s\n' "$i" "$desc" "$n" \
-      "$([[ $kind == capture ]] && echo "entrée(s)" || echo "sortie(s)")" "$node"
+    printf '  %d) %s   (%s %s)\n      %s\n' "$i" "$desc" "$n" "$unit" "$node"
     ((i++))
   done
-  # Choix automatique possible (tests / installation silencieuse)
+  # Optional automatic choice (tests / unattended install)
   pick=${GR_PICK_IN:-}; [[ $kind == playback ]] && pick=${GR_PICK_OUT:-}
   while ! [[ $pick =~ ^[0-9]+$ ]] || (( pick < 1 || pick > ${#nodes[@]} )); do
-    read -r -p "  Numéro : " pick </dev/tty || exit 1
+    read -r -p "  $(t "Numéro" "Number") : " pick </dev/tty || exit 1
   done
   CHOICE=${nodes[pick-1]%%|*}
 }
 
 configure() {
-  bold ""
-  bold "=== Choix de la carte son pour Guitar Rig ==="
-  say  "IMPORTANT : le panneau « WineASIO Settings » n'a PAS de champ pour choisir"
-  say  "la carte son (il ne règle que le nombre d'entrées/sorties et le buffer)."
-  say  "C'est ICI qu'on indique sur quelle carte est branchée la guitare."
-  say  ""
-  bold "1/2  Sur quelle carte son est branchée ta GUITARE (entrée) ?"
+  say ""
+  bold "$(t "=== Choix de la carte son pour Guitar Rig ===" "=== Sound card for Guitar Rig ===")"
+  if [[ $GR_LANG == fr ]]; then
+    say "IMPORTANT : le panneau « WineASIO Settings » n'a PAS de champ pour choisir"
+    say "la carte son (il ne règle que le nombre d'entrées/sorties et le buffer)."
+    say "C'est ICI qu'on indique sur quelle carte est branchée la guitare."
+  else
+    say "IMPORTANT: the « WineASIO Settings » panel has NO field to choose the"
+    say "sound card (it only sets the number of inputs/outputs and the buffer size)."
+    say "THIS is where you tell which card your guitar is plugged into."
+  fi
+  say ""
+  bold "$(t "1/2  Sur quelle carte son est branchée ta GUITARE (entrée) ?" \
+            "1/2  Which sound card is your GUITAR plugged into (input)?")"
   choose capture;  IN_NODE=$CHOICE
-  say  ""
-  bold "2/2  Sur quelle carte son veux-tu ÉCOUTER le son (sortie casque/enceintes) ?"
-  say  "     (souvent la même carte que l'entrée)"
+  say ""
+  bold "$(t "2/2  Sur quelle carte son veux-tu ÉCOUTER le son (sortie casque/enceintes) ?" \
+            "2/2  Which sound card do you want to LISTEN on (headphones/monitors output)?")"
+  say  "     $(t "(souvent la même carte que l'entrée)" "(usually the same card as the input)")"
   choose playback; OUT_NODE=$CHOICE
 
   mapfile -t IN_PORTS  < <(ports_of "$IN_NODE"  capture)
   mapfile -t OUT_PORTS < <(ports_of "$OUT_NODE" playback)
   mkdir -p "$CONF_DIR"
   {
-    echo "# Généré par « guitar-rig7 --config » le $(date '+%F %T')"
-    echo "# Entrée k de la carte -> Input k de Guitar Rig ; Output k de GR -> sortie k."
+    echo "# Generated by 'guitar-rig7 --config' on $(date '+%F %T')"
+    echo "# Card input k -> Guitar Rig Input k ; Guitar Rig Output k -> card output k."
     printf 'IN_NODE=%q\nOUT_NODE=%q\n' "$IN_NODE" "$OUT_NODE"
     printf 'IN_PORTS=(%s)\n'  "$(printf '%q ' "${IN_PORTS[@]}")"
     printf 'OUT_PORTS=(%s)\n' "$(printf '%q ' "${OUT_PORTS[@]}")"
   } > "$CONF"
 
   say ""
-  bold "Correspondance enregistrée dans $CONF :"
+  bold "$(t "Correspondance enregistrée dans $CONF :" "Mapping saved to $CONF:")"
   local k
-  for k in "${!IN_PORTS[@]}";  do say "  entrée $((k+1)) de la carte (${IN_PORTS[k]})  ->  Input $((k+1)) de Guitar Rig"; done
-  for k in "${!OUT_PORTS[@]}"; do say "  Output $((k+1)) de Guitar Rig  ->  sortie $((k+1)) de la carte (${OUT_PORTS[k]})"; done
+  for k in "${!IN_PORTS[@]}"; do
+    say "  $(t "entrée $((k+1)) de la carte" "card input $((k+1))") (${IN_PORTS[k]})  ->  $(t "Input $((k+1)) de Guitar Rig" "Guitar Rig Input $((k+1))")"
+  done
+  for k in "${!OUT_PORTS[@]}"; do
+    say "  $(t "Output $((k+1)) de Guitar Rig" "Guitar Rig Output $((k+1))")  ->  $(t "sortie $((k+1)) de la carte" "card output $((k+1))") (${OUT_PORTS[k]})"
+  done
   say ""
-  say "Dans Guitar Rig : File > Audio and MIDI Settings > Audio :"
-  say "  - Driver : « ASIO », Device : « WineASIO Driver »"
-  say "  - Routing > Inputs : prends l'Input qui correspond à la prise de ta guitare"
-  say "    (prise 1 de la carte = Input 1, prise 2 = Input 2…)."
+  if [[ $GR_LANG == fr ]]; then
+    say "Dans Guitar Rig : File > Audio and MIDI Settings > Audio :"
+    say "  - Driver : « ASIO », Device : « WineASIO Driver »"
+    say "  - Routing > Inputs : prends l'Input qui correspond à la prise de ta guitare"
+    say "    (prise 1 de la carte = Input 1, prise 2 = Input 2…)."
+  else
+    say "In Guitar Rig: File > Audio and MIDI Settings > Audio:"
+    say "  - Driver: « ASIO », Device: « WineASIO Driver »"
+    say "  - Routing > Inputs: pick the Input that matches your guitar's jack"
+    say "    (card jack 1 = Input 1, jack 2 = Input 2…)."
+  fi
 }
 
-# ------------------------------------------------------------- connexions ----
+# ------------------------------------------------------------- connections --
 load_conf() {
-  [[ -r $CONF ]] || { say "Pas encore de carte son configurée."; configure; }
+  [[ -r $CONF ]] || { say "$(t "Pas encore de carte son configurée." "No sound card configured yet.")"; configure; }
   # shellcheck source=/dev/null
   source "$CONF"
 }
@@ -104,7 +130,7 @@ load_conf() {
 gr_ports_up() { pw-link -o 2>/dev/null | grep -qx "$GR:out_1"; }
 gr_running()  { pgrep -f "Guitar Rig 7\.exe" >/dev/null; }
 
-link_all() {   # pw-link échoue sans rien casser si le lien existe déjà
+link_all() {   # pw-link fails harmlessly if the link already exists
   local k
   for k in "${!IN_PORTS[@]}";  do pw-link "$IN_NODE:${IN_PORTS[k]}" "$GR:in_$((k+1))"   2>/dev/null; done
   for k in "${!OUT_PORTS[@]}"; do pw-link "$GR:out_$((k+1))" "$OUT_NODE:${OUT_PORTS[k]}" 2>/dev/null; done
@@ -113,29 +139,31 @@ link_all() {   # pw-link échoue sans rien casser si le lien existe déjà
 case $1 in
   --config) configure; exit 0 ;;
   --link)   load_conf
-            gr_ports_up || { say "Guitar Rig n'est pas lancé."; exit 1; }
+            gr_ports_up || { say "$(t "Guitar Rig n'est pas lancé." "Guitar Rig is not running.")"; exit 1; }
             link_all; exit 0 ;;
 esac
 
 load_conf
 
-# Déjà lancé ? Pas de 2e instance : on rebranche seulement.
+# Already running? Don't start a 2nd instance, just reconnect.
 if gr_running; then gr_ports_up && link_all; exit 0; fi
 
 EXE=$(find "$WINEPREFIX/drive_c/Program Files/Native Instruments" -maxdepth 3 \
         -name 'Guitar Rig 7*.exe' ! -iname '*uninst*' 2>/dev/null | head -1)
 if [[ -z $EXE ]]; then
-  command -v notify-send >/dev/null && notify-send "Guitar Rig 7" "Guitar Rig n'est pas installé dans $WINEPREFIX"
-  say "Guitar Rig 7 introuvable dans $WINEPREFIX. Installe-le avec :"
-  say "    WINEPREFIX=$WINEPREFIX wine /chemin/vers/installateur.exe"
+  msg=$(t "Guitar Rig 7 introuvable dans $WINEPREFIX. Installe-le avec :" \
+          "Guitar Rig 7 not found in $WINEPREFIX. Install it with:")
+  command -v notify-send >/dev/null && notify-send "Guitar Rig 7" "$msg"
+  say "$msg"
+  say "    WINEPREFIX=$WINEPREFIX wine /$(t "chemin/vers/installateur" "path/to/installer").exe"
   exit 1
 fi
 cd "$(dirname "$EXE")" || exit 1
 LOCK="$WINEPREFIX/drive_c/users/$USER/AppData/Local/Native Instruments/Guitar Rig 7/Database/gr7dbLock"
 
-# Buffer = « Preferred buffersize » du panneau WineASIO. Avec « Fixed buffersize »,
-# WineASIO prend le quantum PipeWire : on le fixe AVANT de lancer GR (sinon WineASIO
-# lit l'ancienne valeur -> son haché), puis on le libère à la fermeture.
+# Buffer = "Preferred buffersize" from the WineASIO panel. With "Fixed buffersize",
+# WineASIO uses the PipeWire quantum: set it BEFORE starting GR (otherwise WineASIO
+# reads the old value -> choppy sound), then release it when GR closes.
 BUF_HEX=$(grep -a -A10 '^\[Software\\\\Wine\\\\WineASIO\]' "$WINEPREFIX/user.reg" 2>/dev/null \
           | grep -m1 '"Preferred buffersize"' | sed 's/.*dword:\([0-9a-fA-F]*\).*/\1/')
 BUF=$(( 16#${BUF_HEX:-80} ))
@@ -145,14 +173,14 @@ trap 'pw-metadata -n settings 0 clock.force-quantum 0 >/dev/null' EXIT
 sleep 1
 
 start_gr() {
-  rm -f "$LOCK"                 # verrou orphelin laissé par un plantage / un kill
+  rm -f "$LOCK"                 # stale lock left by a crash / a kill
   wine "$(basename "$EXE")" &
   WINEPID=$!
   STARTED=$SECONDS
 }
 
-# Branche quand les ports sont là depuis ~4 s (brancher pendant l'init du moteur
-# audio peut faire planter GR), puis surveille et rebranche si besoin.
+# Connect once the ports have been up for ~4 s (connecting while the audio engine
+# initialises can crash GR), then keep watching and reconnect if needed.
 manage_links() {
   local seen=0
   while kill -0 "$WINEPID" 2>/dev/null || gr_running; do
@@ -164,7 +192,7 @@ manage_links() {
 start_gr
 manage_links
 
-# Plantage dans les 30 premières secondes : on relance une fois.
+# Crash within the first 30 seconds: restart once.
 wait "$WINEPID" 2>/dev/null; rc=$?
 if (( SECONDS - STARTED < 30 && rc != 0 )); then
   sleep 3; start_gr; manage_links

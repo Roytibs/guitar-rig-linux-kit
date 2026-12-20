@@ -15,8 +15,8 @@ WineASIO and PipeWire: low latency, and **no qpwgraph needed**.
 Tested on CachyOS / Arch with a Behringer UMC204HD. Other distributions work
 too, but you install the packages yourself (see below).
 
-> The installer's prompts and messages are in French. The two questions it asks
-> are translated in the sound card section below.
+> The installer speaks English or French, following your system language.
+> Force it with `GR_LANG=en ./install.sh` (or `GR_LANG=fr`).
 
 ### Install (3 steps)
 
@@ -54,13 +54,13 @@ guitar-rig7 --config
 
 The script lists the cards it finds and asks two questions:
 
-| Question (shown in French) | Meaning | Answer |
-|---|---|---|
-| **1/2** *Sur quelle carte son est branchée ta GUITARE (entrée) ?* | Which sound card is your **guitar** plugged into (input)? | the card your guitar cable goes into |
-| **2/2** *Sur quelle carte son veux-tu ÉCOUTER le son (sortie) ?* | Which card do you want to **listen** on (output)? | usually the same card |
+| Question | Answer |
+|---|---|
+| **1/2** Which sound card is your **guitar** plugged into (input)? | the card your guitar cable goes into |
+| **2/2** Which sound card do you want to **listen** on (output)? | usually the same card |
 
 Tip: with a USB interface (UMC204HD, Focusrite…), pick the input entry that has
-**all the jacks** (e.g. “UMC204HD 192k 0 — 2 entrée(s)”), not “Input 1” alone.
+**all the jacks** (e.g. “UMC204HD 192k 0 — 2 input(s)”), not “Input 1” alone.
 
 The mapping is then fixed:
 
@@ -140,6 +140,9 @@ Wine, WineASIO et PipeWire, avec une latence basse et **sans qpwgraph**.
 
 Testé sur CachyOS / Arch avec une Behringer UMC204HD. Les autres distributions
 marchent aussi, mais il faut installer les paquets à la main (voir plus bas).
+
+> L'installateur parle français ou anglais selon la langue du système.
+> Pour forcer : `GR_LANG=fr ./install.sh` (ou `GR_LANG=en`).
 
 ---
 
